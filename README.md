@@ -49,6 +49,14 @@ ssh oci-arm2 'sudo kubectl apply -f deploy/k8s.yaml && sudo kubectl rollout rest
 - traefik 对"创建时还没有 endpoint"的 ingress 不会自动重试：Pod 就绪后要删掉 ingress 重建。
 - 域名走 Cloudflare 代理（Flexible，回源 HTTP/80），所以 ingress 不加 `certresolver: le`（LE HTTP-01 被 CF 挡住签不下来，而且边缘证书由 CF 提供）。
 
+### Token 有效期与保活
+
+飞书用户授权：access token 2 小时（自动续），**refresh token 7 天，但 7 天内用过一次就会滑动续期**。
+所以只要 MCP 每周至少被用一次就永不过期；长期不用（如 Gemini 两周没碰）就会过期，需要重新登录。
+
+server 内置保活：每 `LARK_MCP_KEEPALIVE_DAYS`（默认 3）天自动跑一次 `auth status` 触发续期，日志打印 `keepalive: ok, refresh token valid until …`。
+`lark_auth_status` 工具也会返回 `refreshExpiresAt`，客户端据此提示用户。
+
 ### 重新登录飞书（token 失效时）
 
 ```bash

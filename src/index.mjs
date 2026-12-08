@@ -175,6 +175,19 @@ app.post('/mcp', (req, res, next) => {
 app.get('/mcp', (_req, res) => res.status(405).end());
 app.delete('/mcp', (_req, res) => res.status(405).end());
 
+// Keep-alive: Feishu refresh tokens slide — using one within 7 days issues a new one.
+// Touch it every 3 days so an idle MCP (Gemini not using it for a week) never expires.
+const KEEPALIVE_MS = (Number(env.LARK_MCP_KEEPALIVE_DAYS) || 3) * 86400_000;
+const keepalive = async () => {
+  const { larkAuthStatusTool } = await import('./lark.mjs');
+  const r = await larkAuthStatusTool();
+  const text = r.content?.[0]?.text ?? '';
+  const m = text.match(/"refreshExpiresAt":\s*"([^"]+)"/);
+  console.log(`keepalive: ${r.isError ? 'FAILED ' + text.slice(0, 120) : 'ok, refresh token valid until ' + (m?.[1] ?? '?')}`);
+};
+setTimeout(() => keepalive().catch((e) => console.error('keepalive error', e)), 30_000).unref();
+setInterval(() => keepalive().catch((e) => console.error('keepalive error', e)), KEEPALIVE_MS).unref();
+
 app.listen(port, host, () => {
   console.log(`lark-mcp listening on http://${host}:${port} (${clients.length} client(s))`);
 });
