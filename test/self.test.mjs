@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import crypto from "node:crypto";
 import { test } from "node:test";
 import { deriveJwtKey, makeFailureTracker, parseClients, safeEqual, signJwt, verifyJwt } from '../src/auth.mjs';
-import { buildApiArgs, clip, scopeJq, toToolResult } from '../src/lark.mjs';
+import { buildApiArgs, clip, resolveFile, scopeJq, toToolResult } from '../src/lark.mjs';
 
 const key = crypto.createHash('sha256').update('s3cret').digest();
 
@@ -271,4 +271,14 @@ test('consent page hidden fields carry the exact authorize params (regression: u
   } finally {
     server.close();
   }
+});
+
+test('file upload: buildApiArgs uses --file - + --data form fields; resolveFile handles data: URLs', async () => {
+  const args = buildApiArgs({ method: 'POST', path: 'drive/v1/medias/upload_all', params: { parent_node: 'fldn_x' }, data: { file_name: 'a.png', parent_type: 'docx_image', size: 3 }, file: 'data:image/png;base64,AAFA' });
+  assert.deepEqual(args, ['api', 'POST', 'drive/v1/medias/upload_all', '--params', '{"parent_node":"fldn_x"}', '--file', '-', '--data', '{"file_name":"a.png","parent_type":"docx_image","size":3}']);
+  assert.deepEqual(buildApiArgs({ method: 'POST', path: 'x', file: 'data:...', file_field: 'image' }).slice(-4), ['--file', 'image=-', '--data', '{}']);
+  const f = await resolveFile('data:image/png;base64,AAFA', undefined);
+  assert.equal(f.name, 'upload.png'); assert.equal(f.mime, 'image/png'); assert.deepEqual([...f.bytes], [0, 1, 64]);
+  const g = await resolveFile('data:image/jpeg;base64,/9j/', 'photo');
+  assert.equal(g.name, 'photo'); assert.equal(g.mime, 'image/jpeg');
 });

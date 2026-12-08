@@ -14,7 +14,7 @@ import {
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer, OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import { deriveJwtKey, makeFailureTracker, parseClients, verifyJwt } from './auth.mjs';
-import { larkApiTool, larkAuthStatusTool } from './lark.mjs';
+import { larkApiTool, larkAuthStatusTool, larkDocImageTool } from './lark.mjs';
 import { createOAuth, mountOAuth } from './oauth.mjs';
 
 const env = process.env;
@@ -143,6 +143,7 @@ app.post('/mcp', (req, res, next) => {
         'as: "user" (act as the logged-in human; needs the matching user scope) or "bot" (the app bot; must be a member of the chat). Defaults to user when logged in.',
         'jq: filter the response to only the fields you need (strongly recommended to save tokens).',
         'page_all: auto-paginate a list endpoint; page_limit: max pages (default 10).',
+        'file: upload a file (http(s) URL or data: URL) as multipart/form-data — the server fetches it; data becomes the other form fields; file_name overrides the filename.',
       ].join('\n'),
       inputSchema: z.object({
         method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
@@ -153,9 +154,32 @@ app.post('/mcp', (req, res, next) => {
         jq: z.string().optional(),
         page_all: z.boolean().optional(),
         page_limit: z.number().int().min(0).max(1000).optional(),
+        file: z.string().optional(),
+        file_name: z.string().optional(),
+        file_field: z.string().optional(),
       }),
     },
     (input) => larkApiTool(input),
+  );
+  server.registerTool(
+    'lark_doc_insert_media',
+    {
+      title: 'Insert image into Feishu doc',
+      description:
+        'Append an image (or file) to the end of a Feishu document. Server-side fetch of the file, official upload+block flow with rollback. ' +
+        'doc: document_id or URL. file: http(s) URL or data: URL of the image. type: image|file. caption/width/align optional.',
+      inputSchema: z.object({
+        doc: z.string().min(1),
+        file: z.string().min(1),
+        file_name: z.string().optional(),
+        type: z.enum(['image', 'file']).optional(),
+        as: z.enum(['user', 'bot']).optional(),
+        caption: z.string().optional(),
+        width: z.number().int().min(1).max(2000).optional(),
+        align: z.enum(['left', 'center', 'right']).optional(),
+      }),
+    },
+    (input) => larkDocImageTool(input),
   );
   server.registerTool(
     'lark_auth_status',
